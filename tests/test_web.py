@@ -78,3 +78,21 @@ def test_invalid_input_shows_error_in_indonesian(client, titles, message):
 
     assert response.status_code == 422
     assert message in response.text
+
+def test_movie_without_neighbors_shows_empty_message(tmp_path):
+    database_path = tmp_path / "isolated.sqlite"
+    connection = database.connect(database_path)
+    movies = [
+        Movie(id=i, title=f"Film {i}", genres=[f"Genre {i}"], cast=[f"Aktor {i}"], director=f"Sutradara {i}")
+        for i in range(1, 5)
+    ]
+    with connection:
+        database.insert_movies(connection, movies)
+    build_graph(connection)
+    connection.close()
+
+    client = create_app(database_path).test_client()
+    response = client.post("/recommend", data={"movies": ["Film 1", "Film 2", "Film 3"]})
+
+    assert response.status_code == 200
+    assert "Tidak ada rekomendasi" in response.text

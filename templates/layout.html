@@ -7,6 +7,9 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+    <header class="site-header">
+        <div><a href="{{ url_for('home') }}">RekFilm</a></div>
+    </header>
     <main>
         {% block content %}{% endblock %}
     </main>

@@ -12,8 +12,12 @@ from recommender.validation import validate_titles
 def create_app(database_path: Path | str = config.DATABASE_PATH) -> Flask:
     app = Flask(__name__)
 
+    connection = database.connect(database_path)
+    data = RecommendationService.load_data(connection)  # dimuat sekali saat start
+    movies_by_title = {movie.title: movie for movie in data[0].values()}
+    titles = sorted(movies_by_title)
+
     def render_home(errors: list[str] | None = None, old_titles: list[str] | None = None, status: int = 200):
-        titles = database.load_titles(database.connect(database_path))
         return (
             render_template(
                 "home.html",
@@ -32,15 +36,15 @@ def create_app(database_path: Path | str = config.DATABASE_PATH) -> Flask:
 
     @app.post("/recommend")
     def recommend():
-        connection = database.connect(database_path)
         raw_titles = request.form.getlist("movies")
-        titles, errors = validate_titles(raw_titles, set(database.load_titles(connection)))
+        selected_titles, errors = validate_titles(raw_titles, set(titles))
 
         if errors:
             return render_home(errors, raw_titles, status=422)
 
-        movies_by_title = {movie.title: movie for movie in database.load_movies(connection).values()}
-        result = RecommendationService(connection).recommend([movies_by_title[title] for title in titles])
+        # Service dibuat baru per request: seed_ids dan heuristic_memo tidak dibagi antar request.
+        service = RecommendationService(connection, data)
+        result = service.recommend([movies_by_title[title] for title in selected_titles])
         return render_template("result.html", result=result)
 
     return app

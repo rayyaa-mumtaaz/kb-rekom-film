@@ -18,8 +18,9 @@ from recommender.similarity import Features, features, similarity_between
 
 
 class RecommendationService:
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(self, connection: sqlite3.Connection, data: tuple | None = None) -> None:
         self.connection = connection
+        self.data = data  # data statis (film, fitur, graf) yang boleh dipakai bersama antar request
         self.movies: dict[int, Movie] = {}
         self.features: dict[int, Features] = {}
         self.graph: dict[int, dict[int, float]] = {}  # movie_id -> {neighbor_id: cost}
@@ -71,6 +72,8 @@ class RecommendationService:
 
         # State awal = kandidat dengan f terkecil.
         candidate_ids = [goal.node for goal in sorted(goals, key=lambda goal: goal.f)]
+        if not candidate_ids:
+            return ClimbResult(best_state=[], best_score=0.0, best_restart=1, log={}, duration_ms=0.0)
         state_size = min(settings["result_size"], len(candidate_ids))
 
         relevance = {movie_id: 1 - self.heuristic(movie_id) for movie_id in candidate_ids}
@@ -134,12 +137,22 @@ class RecommendationService:
             for a, b in zip(path, path[1:], strict=False)
         ]
 
-    def load_movies_and_graph(self) -> None:
-        self.movies = database.load_movies(self.connection)
-        self.features = {movie_id: features(movie) for movie_id, movie in self.movies.items()}
-        self.graph = {}
-        self.edge_reasons = {}
+    @staticmethod
+    def load_data(connection: sqlite3.Connection) -> tuple:
+        """Dipanggil sekali saat aplikasi start. Hasilnya hanya dibaca, jadi aman dipakai bersama."""
+        movies = database.load_movies(connection)
+        movie_features = {movie_id: features(movie) for movie_id, movie in movies.items()}
+        graph: dict[int, dict[int, float]] = {}
+        edge_reasons: dict[tuple[int, int], str] = {}
 
-        for edge in database.load_edges(self.connection):
-            self.graph.setdefault(edge["movie_id"], {})[edge["neighbor_id"]] = edge["cost"]
-            self.edge_reasons[(edge["movie_id"], edge["neighbor_id"])] = edge["reason"]
+        for edge in database.load_edges(connection):
+            graph.setdefault(edge["movie_id"], {})[edge["neighbor_id"]] = edge["cost"]
+            edge_reasons[(edge["movie_id"], edge["neighbor_id"])] = edge["reason"]
+
+        return movies, movie_features, graph, edge_reasons
+
+    def load_movies_and_graph(self) -> None:
+        if self.data is None:
+            self.data = self.load_data(self.connection)
+
+        self.movies, self.features, self.graph, self.edge_reasons = self.data

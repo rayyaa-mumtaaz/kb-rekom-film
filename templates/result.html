@@ -5,18 +5,22 @@
 {% block content %}
     <a href="{{ url_for('home') }}">Kembali</a>
 
-    <h1>Hasil rekomendasi</h1>
     <p>Film pilihan: {{ result.seeds | map(attribute='title') | join(', ') }}</p>
-
-    <h2>10 rekomendasi</h2>
+    <h1>Hasil rekomendasi</h1>
+    <h2>{{ result.items | length }} rekomendasi</h2>
+    {% if not result.items %}
+        <p>Tidak ada rekomendasi untuk kombinasi film ini. Coba pilih film lain.</p>
+    {% else %}
     <ol class="recommendations">
         {% for item in result.items %}
             <li>
                 <strong>{{ item.movie.title }}</strong> ({{ item.movie.year or '?' }})
                 <div class="meta">
                     Rating {{ '%.1f' % item.movie.vote_average }}
-                    · {{ item.movie.genres | join(', ') }}
                     · relevansi {{ '%.3f' % item.relevance }}
+                </div>
+                <div class="chips">
+                    {% for genre in item.movie.genres %}<span class="chip">{{ genre }}</span>{% endfor %}
                 </div>
                 <div class="path">
                     {% for step in item.path %}
@@ -27,6 +31,7 @@
             </li>
         {% endfor %}
     </ol>
+    {% endif %}
 
     <h2>Log A*</h2>
     <p class="meta">
@@ -52,6 +57,7 @@
         </tbody>
     </table>
 
+    {% if result.climb.log %}
     <h2>Log Hill Climbing</h2>
     <p class="meta">
         Skor terbaik: {{ '%.3f' % result.climb.best_score }} (restart {{ result.climb.best_restart }})
@@ -75,6 +81,7 @@
             </tbody>
         </table>
     {% endfor %}
+    {% endif %}
 
     <p><a href="{{ url_for('home') }}">Kembali</a></p>
 {% endblock %}
