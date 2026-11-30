@@ -13,8 +13,9 @@ from recommender.results import (
     PathStep,
     RecommendationResult,
     RecommendedMovie,
+    SeedMatch,
 )
-from recommender.similarity import Features, features, similarity_between
+from recommender.similarity import Features, features, shared_details, similarity_between
 
 
 class RecommendationService:
@@ -46,7 +47,7 @@ class RecommendationService:
 
         return RecommendationResult(
             seeds=seed_movies,
-            items=self.build_items(climb.best_state, search.goals),
+            items=self.build_items(climb, search.goals),
             search=search,
             climb=climb,
             titles={movie_id: movie.title for movie_id, movie in self.movies.items()},
@@ -117,19 +118,36 @@ class RecommendationService:
 
         return matrix
 
-    def build_items(self, selected_ids: list[int], goals: list[Goal]) -> list[RecommendedMovie]:
+    def build_items(self, climb: ClimbResult, goals: list[Goal]) -> list[RecommendedMovie]:
         path_by_goal = {goal.node: goal.path for goal in goals}
+        best_log = climb.log.get(climb.best_restart, [])
+        added_at = {step.added: step.iteration for step in best_log if step.added is not None}
 
         items = [
             RecommendedMovie(
                 movie=self.movies[movie_id],
                 relevance=1 - self.heuristic(movie_id),
                 path=self.describe_path(path_by_goal[movie_id]),
+                matches=self.seed_matches(movie_id),
+                added_at=added_at.get(movie_id),
             )
-            for movie_id in selected_ids
+            for movie_id in climb.best_state
         ]
 
+        # Hill Climbing menentukan isi daftar; urutan tampil memakai relevansi (paling mirip di nomor 1).
         return sorted(items, key=lambda item: item.relevance, reverse=True)
+
+    def seed_matches(self, movie_id: int) -> list[SeedMatch]:
+        """Alasan rekomendasi: apa saja yang sama antara film ini dan tiap film pilihan."""
+        matches = [
+            SeedMatch(
+                seed=self.movies[seed_id],
+                similarity=similarity_between(self.features[movie_id], self.features[seed_id]),
+                reasons=shared_details(self.features[movie_id], self.features[seed_id]),
+            )
+            for seed_id in self.seed_ids
+        ]
+        return sorted((match for match in matches if match.reasons), key=lambda match: match.similarity, reverse=True)
 
     def describe_path(self, path: list[int]) -> list[PathStep]:
         return [

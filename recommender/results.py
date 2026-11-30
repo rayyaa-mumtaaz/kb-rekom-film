@@ -60,10 +60,19 @@ class PathStep:
 
 
 @dataclass(frozen=True)
+class SeedMatch:
+    seed: Movie
+    similarity: float
+    reasons: list[str]  # contoh: "sutradara sama: Christopher Nolan"
+
+
+@dataclass(frozen=True)
 class RecommendedMovie:
     movie: Movie
-    relevance: float
+    relevance: float  # 1 − h
     path: list[PathStep]  # jalur alasan dari film pilihan ke film ini
+    matches: list[SeedMatch]  # film pilihan yang punya kesamaan, urut sim menurun
+    added_at: int | None  # tukar ke berapa film ini masuk di Hill Climbing; None = sudah ada di daftar awal
 
 
 @dataclass(frozen=True)

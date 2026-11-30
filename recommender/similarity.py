@@ -38,18 +38,34 @@ def jaccard(set_a: dict | set, set_b: dict | set) -> float:
     return 0.0 if union == 0 else intersection / union
 
 
-def contributions(a: Features, b: Features, weights: dict[str, float] = config.WEIGHTS) -> dict[str, float]:
+def component_values(a: Features, b: Features) -> dict[str, float]:
+    """Nilai tiap komponen sebelum dikali bobot: Jaccard, atau 1/0 untuk sutradara."""
     same_director = a["director"] is not None and a["director"] == b["director"]
     return {
-        "genres": weights["genres"] * jaccard(a["genres"], b["genres"]),
-        "cast": weights["cast"] * jaccard(a["cast"], b["cast"]),
-        "director": weights["director"] * (1.0 if same_director else 0.0),
-        "keywords": weights["keywords"] * jaccard(a["keywords"], b["keywords"]),
+        "genres": jaccard(a["genres"], b["genres"]),
+        "cast": jaccard(a["cast"], b["cast"]),
+        "director": 1.0 if same_director else 0.0,
+        "keywords": jaccard(a["keywords"], b["keywords"]),
     }
+
+
+def contributions(a: Features, b: Features, weights: dict[str, float] = config.WEIGHTS) -> dict[str, float]:
+    return {component: weights[component] * value for component, value in component_values(a, b).items()}
 
 
 def similarity_between(a: Features, b: Features, weights: dict[str, float] = config.WEIGHTS) -> float:
     return sum(contributions(a, b, weights).values())
+
+
+def shared_details(a: Features, b: Features, weights: dict[str, float] = config.WEIGHTS) -> list[str]:
+    """Semua kesamaan dua film, urut dari kontribusi berbobot terbesar. Dipakai untuk alasan rekomendasi."""
+    component_scores = contributions(a, b, weights)
+    ranked = sorted(component_scores, key=component_scores.get, reverse=True)
+    return [
+        f"{REASON_LABELS[component]}: {', '.join(shared_members(a, b, component))}"
+        for component in ranked
+        if component_scores[component] > 0.0
+    ]
 
 
 def reason_between(a: Features, b: Features, weights: dict[str, float] = config.WEIGHTS) -> str:
@@ -60,12 +76,13 @@ def reason_between(a: Features, b: Features, weights: dict[str, float] = config.
     if component_scores[best_component] <= 0.0:
         return "tidak ada kemiripan"
 
-    if best_component == "director":
-        shared_members = [a["director"]]
-    else:
-        shared_members = [name for name in a[best_component] if name in b[best_component]]
+    return f"{REASON_LABELS[best_component]}: {', '.join(shared_members(a, b, best_component))}"
 
-    return f"{REASON_LABELS[best_component]}: {', '.join(shared_members)}"
+
+def shared_members(a: Features, b: Features, component: str) -> list[str]:
+    if component == "director":
+        return [a["director"]]
+    return [name for name in a[component] if name in b[component]]
 
 
 def similarity(movie_a: Movie, movie_b: Movie, weights: dict[str, float] = config.WEIGHTS) -> float:

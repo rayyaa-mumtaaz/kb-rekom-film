@@ -45,7 +45,13 @@ def create_app(database_path: Path | str = config.DATABASE_PATH) -> Flask:
         # Service dibuat baru per request: seed_ids dan heuristic_memo tidak dibagi antar request.
         service = RecommendationService(connection, data)
         result = service.recommend([movies_by_title[title] for title in selected_titles])
-        return render_template("result.html", result=result)
+        return render_template(
+            "result.html",
+            result=result,
+            weights=config.WEIGHTS,
+            climb_settings=config.HILL_CLIMBING,
+            candidate_limit=config.ASTAR["candidate_limit"],
+        )
 
     return app
 

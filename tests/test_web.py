@@ -58,11 +58,34 @@ def test_valid_input_shows_recommendations_without_seeds(client):
 
     assert response.status_code == 200
     items = response.text.split('<ol class="recommendations">')[1].split("</ol>")[0]
-    recommended = [line.split("</strong>")[0] for line in items.split("<strong>")[1:]]
+    recommended = [line.split("</strong>")[0] for line in items.split('<strong class="title">')[1:]]
     assert 0 < len(recommended) <= 10
     assert not set(recommended) & set(seeds)
     assert "Log A*" in response.text
     assert "Restart 1" in response.text
+
+
+def test_result_page_shows_reason_per_movie_and_formulas(client):
+    response = post_titles(client, ["Film 1", "Film 2", "Film 3"])
+    text = response.text
+    item_count = text.count('<strong class="title">')
+
+    # Setiap film punya tombol alasan; isinya kesamaan dengan film pilihan, tanpa rumus.
+    assert text.count("Kenapa film ini direkomendasikan?") == item_count
+    assert 'Mirip <span class="seed-title">Film' in text
+    assert "sama: " in text
+    assert "Rumus yang dipakai" in text
+    assert "f(n) = g(n) + h(n)" in text
+    assert "Hill Climbing: memilih" not in text
+    assert text.count("<details>") == 2
+
+
+def test_astar_log_lists_only_candidates_not_seed_movies(client):
+    text = post_titles(client, ["Film 1", "Film 2", "Film 3"]).text
+    log = text.split("<summary>Log A*</summary>")[1].split("</details>")[0]
+
+    assert "<td>start</td>" not in log
+    assert "<td>Film 1</td>" not in log
 
 
 @pytest.mark.parametrize(
@@ -78,6 +101,7 @@ def test_invalid_input_shows_error_in_indonesian(client, titles, message):
 
     assert response.status_code == 422
     assert message in response.text
+
 
 def test_movie_without_neighbors_shows_empty_message(tmp_path):
     database_path = tmp_path / "isolated.sqlite"
