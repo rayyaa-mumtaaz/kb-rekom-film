@@ -3,85 +3,145 @@
 {% block title %}Hasil{% endblock %}
 
 {% block content %}
-    <a href="{{ url_for('home') }}">Kembali</a>
+    {% set relevance_weight = climb_settings.relevance_weight %}
+    {% set diversity_weight = climb_settings.diversity_weight %}
 
-    <p>Film pilihan: {{ result.seeds | map(attribute='title') | join(', ') }}</p>
+    <a href="{{ url_for('home') }}">← Kembali</a>
+
     <h1>Hasil rekomendasi</h1>
+    <p class="seeds">
+        Film pilihan:
+        {% for seed in result.seeds %}<span class="chip chip-seed">{{ seed.title }}</span>{% endfor %}
+    </p>
+
     <h2>{{ result.items | length }} rekomendasi</h2>
+    <p class="muted">Isi daftar dipilih Hill Climbing, lalu diurutkan dari relevansi tertinggi.</p>
     {% if not result.items %}
         <p>Tidak ada rekomendasi untuk kombinasi film ini. Coba pilih film lain.</p>
     {% else %}
     <ol class="recommendations">
         {% for item in result.items %}
             <li>
-                <strong>{{ item.movie.title }}</strong> ({{ item.movie.year or '?' }})
+                <div class="item-head">
+                    <strong class="title">{{ item.movie.title }}</strong>
+                    <span class="year">({{ item.movie.year or '?' }})</span>
+                </div>
                 <div class="meta">
                     Rating {{ '%.1f' % item.movie.vote_average }}
                     · relevansi {{ '%.3f' % item.relevance }}
+                    · {% if item.added_at is none %}dari daftar awal A*{% else %}masuk lewat Hill Climbing (tukar ke-{{ item.added_at }}){% endif %}
                 </div>
                 <div class="chips">
                     {% for genre in item.movie.genres %}<span class="chip">{{ genre }}</span>{% endfor %}
                 </div>
-                <div class="path">
-                    {% for step in item.path %}
-                        {% if loop.first %}{{ step.from_movie.title }}{% endif %}
-                        → {{ step.reason }} → {{ step.to_movie.title }}
+
+                <details class="calc">
+                    <summary>Kenapa film ini direkomendasikan?</summary>
+                    {% for match in item.matches %}
+                        <div class="match">
+                            Mirip <span class="seed-title">{{ match.seed.title }}</span>
+                            <ul>
+                                {% for reason in match.reasons %}<li>{{ reason }}</li>{% endfor %}
+                            </ul>
+                        </div>
                     {% endfor %}
-                </div>
+                    <p class="path">
+                        Ditemukan A* lewat:
+                        {% for step in item.path %}
+                            {% if loop.first %}{{ step.from_movie.title }}{% endif %}
+                            → {{ step.to_movie.title }}
+                        {% endfor %}
+                    </p>
+                    <p class="muted">
+                        {% if item.added_at is none %}
+                            Termasuk kandidat terbaik A* dan dipertahankan Hill Climbing.
+                        {% else %}
+                            Dimasukkan Hill Climbing supaya daftar lebih beragam.
+                        {% endif %}
+                    </p>
+                </details>
             </li>
         {% endfor %}
     </ol>
     {% endif %}
 
-    <h2>Log A*</h2>
-    <p class="meta">
-        Node diekspansi: {{ result.search.expanded_count }}
-        · kandidat: {{ result.search.goals | length }}
-        · waktu: {{ '%.3f' % result.search.duration_ms }} ms
-    </p>
-    <table>
-        <thead>
-            <tr><th>Step</th><th>Film</th><th class="num">g</th><th class="num">h</th><th class="num">f</th><th>Aksi</th></tr>
-        </thead>
-        <tbody>
-            {% for step in result.search.steps %}
-                <tr>
-                    <td>{{ step.step }}</td>
-                    <td>{{ result.titles[step.node] }}</td>
-                    <td class="num">{{ '%.3f' % step.g }}</td>
-                    <td class="num">{{ '%.3f' % step.h }}</td>
-                    <td class="num">{{ '%.3f' % step.f }}</td>
-                    <td>{{ step.action }}</td>
-                </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+    <section class="formulas">
+        <h2>Rumus yang dipakai</h2>
+        <ol>
+            <li>
+                <strong>Kemiripan dua film</strong>
+                <code>sim(a, b) = {{ '%.2f' % weights.genres }}·J(genre) + {{ '%.2f' % weights.cast }}·J(aktor) + {{ '%.2f' % weights.director }}·[sutradara sama] + {{ '%.2f' % weights.keywords }}·J(keyword)</code>
+                <span class="muted">J(A, B) = jumlah yang sama ÷ jumlah gabungan. Sutradara bernilai 1 jika sama, 0 jika beda.</span>
+            </li>
+            <li>
+                <strong>A*</strong>
+                <code>f(n) = g(n) + h(n)</code>
+                <code>h(n) = 1 − rata-rata sim(n, film pilihan)</code>
+                <span class="muted">
+                    g = jumlah jarak (1 − sim) sepanjang jalur dari film pilihan. h = heuristik, perkiraan jarak ke selera
+                    pengguna; relevansi = 1 − h. A* mengambil {{ candidate_limit }} kandidat dengan f terkecil.
+                </span>
+            </li>
+            <li>
+                <strong>Hill Climbing</strong>
+                <code>skor(daftar) = {{ relevance_weight }} · rata-rata relevansi + {{ diversity_weight }} · keragaman</code>
+                <span class="muted">Keragaman = rata-rata (1 − sim) semua pasangan film di daftar. Dipilih daftar {{ result.items | length }} film dengan skor tertinggi.</span>
+            </li>
+        </ol>
+    </section>
 
-    {% if result.climb.log %}
-    <h2>Log Hill Climbing</h2>
-    <p class="meta">
-        Skor terbaik: {{ '%.3f' % result.climb.best_score }} (restart {{ result.climb.best_restart }})
-        · waktu: {{ '%.3f' % result.climb.duration_ms }} ms
+
+    <h2>Log proses</h2>
+    <p class="muted">
+        A*: {{ result.search.goals | length }} kandidat, {{ '%.1f' % result.search.duration_ms }} ms.
+        Hill Climbing: {{ '%.1f' % result.climb.duration_ms }} ms.
     </p>
-    {% for restart, iterations in result.climb.log.items() %}
-        <h3>Restart {{ restart }}{% if restart == result.climb.best_restart %} <span class="best">(terbaik)</span>{% endif %}</h3>
+
+    <details>
+        <summary>Log A*</summary>
         <table>
             <thead>
-                <tr><th>Iterasi</th><th>Keluar</th><th>Masuk</th><th class="num">Skor</th></tr>
+                <tr><th>Step</th><th>Film</th><th class="num">g</th><th class="num">h</th><th class="num">f</th><th>Aksi</th></tr>
             </thead>
             <tbody>
-                {% for row in iterations %}
+                {# Film pilihan (aksi "start") tidak ditampilkan: hanya kandidat yang ditemukan A*. #}
+                {% for step in result.search.steps if step.action != 'start' %}
                     <tr>
-                        <td>{{ row.iteration }}</td>
-                        <td>{{ 'state awal' if row.removed is none else result.titles[row.removed] }}</td>
-                        <td>{{ '' if row.added is none else result.titles[row.added] }}</td>
-                        <td class="num">{{ '%.3f' % row.score }}</td>
+                        <td>{{ loop.index }}</td>
+                        <td>{{ result.titles[step.node] }}</td>
+                        <td class="num">{{ '%.3f' % step.g }}</td>
+                        <td class="num">{{ '%.3f' % step.h }}</td>
+                        <td class="num">{{ '%.3f' % step.f }}</td>
+                        <td>{{ step.action }}</td>
                     </tr>
                 {% endfor %}
             </tbody>
         </table>
-    {% endfor %}
+    </details>
+
+    {% if result.climb.log %}
+    <details>
+        <summary>Log Hill Climbing (semua restart)</summary>
+        {% for restart, iterations in result.climb.log.items() %}
+            <h3>Restart {{ restart }}{% if restart == result.climb.best_restart %} <span class="best">(terbaik)</span>{% endif %}</h3>
+            <table>
+                <thead>
+                    <tr><th>Iterasi</th><th>Keluar</th><th>Masuk</th><th class="num">Skor</th></tr>
+                </thead>
+                <tbody>
+                    {% for row in iterations %}
+                        <tr>
+                            <td>{{ row.iteration }}</td>
+                            <td>{{ 'state awal' if row.removed is none else result.titles[row.removed] }}</td>
+                            <td>{{ '' if row.added is none else result.titles[row.added] }}</td>
+                            <td class="num">{{ '%.3f' % row.score }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        {% endfor %}
+    </details>
     {% endif %}
 
-    <p><a href="{{ url_for('home') }}">Kembali</a></p>
+    <p><a href="{{ url_for('home') }}">← Kembali</a></p>
 {% endblock %}

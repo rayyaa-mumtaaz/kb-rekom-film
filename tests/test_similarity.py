@@ -1,7 +1,7 @@
 import pytest
 
 from recommender.models import Movie
-from recommender.similarity import jaccard, reason, similarity
+from recommender.similarity import features, jaccard, reason, shared_details, similarity
 
 
 def movie(genres=(), cast=(), director=None, keywords=()):
@@ -47,3 +47,19 @@ def test_reason_lists_shared_members():
     b = movie(["Science Fiction", "Action"])
 
     assert reason(a, b) == "genre sama: Science Fiction, Action"
+
+
+def test_shared_details_lists_every_shared_component_by_contribution():
+    a = movie(["Action", "Drama", "Crime", "War"], ["Christian Bale"], "Christopher Nolan", ["dream"])
+    b = movie(["Action", "Comedy", "Family", "Horror"], ["Christian Bale"], "Christopher Nolan", ["space"])
+
+    # aktor 0.25 · 1 = 0.25, sutradara 0.20, genre 0.40 · 1/7 ≈ 0.057, keyword 0
+    assert shared_details(features(a), features(b)) == [
+        "aktor sama: Christian Bale",
+        "sutradara sama: Christopher Nolan",
+        "genre sama: Action",
+    ]
+
+
+def test_shared_details_is_empty_when_nothing_is_shared():
+    assert shared_details(features(movie(["Action"])), features(movie(["Drama"]))) == []
