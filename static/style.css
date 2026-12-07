@@ -346,3 +346,54 @@ details.calc[open] > summary {
     }
 
 }
+
+.home-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    gap: 2rem;
+    align-items: start;
+}
+
+.suggestions h2 {
+    margin-top: 0;
+}
+
+.suggestion {
+    margin-bottom: 1rem;
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background: #fff;
+    font-size: 0.9rem;
+}
+
+.suggestion-title {
+    font-size: 1rem;
+    font-weight: 700;
+}
+
+.suggestion dl {
+    margin: 0.5rem 0 0;
+}
+
+.suggestion dt {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--wine);
+}
+
+.suggestion dd {
+    margin: 0 0 0.35rem;
+}
+
+.synopsis {
+    margin: 0.5rem 0 0;
+    font-size: 0.9rem;
+    color: #4a404c;
+}
+
+@media (max-width: 52rem) {
+    .home-layout {
+        grid-template-columns: 1fr;
+    }
+}

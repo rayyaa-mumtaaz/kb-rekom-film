@@ -29,12 +29,16 @@
                 <div class="meta">
                     Rating {{ '%.1f' % item.movie.vote_average }}
                     · relevansi {{ '%.3f' % item.relevance }}
-                    · {% if item.added_at is none %}dari daftar awal A*{% else %}masuk lewat Hill Climbing (tukar ke-{{ item.added_at }}){% endif %}
+                    · {% if item.added_at is not none %}masuk lewat Hill Climbing (tukar ke-{{ item.added_at }}){% elif result.climb.best_restart == 1 %}dari 10 kandidat teratas A*{% else %}dari daftar awal acak (restart {{ result.climb.best_restart }}){% endif %}
                 </div>
                 <div class="chips">
                     {% for genre in item.movie.genres %}<span class="chip">{{ genre }}</span>{% endfor %}
                 </div>
 
+                {% if item.movie.overview %}
+                    <p class="synopsis">{{ item.movie.overview | truncate(220) }}</p>
+                {% endif %}
+                
                 <details class="calc">
                     <summary>Kenapa film ini direkomendasikan?</summary>
                     {% for match in item.matches %}
@@ -53,10 +57,12 @@
                         {% endfor %}
                     </p>
                     <p class="muted">
-                        {% if item.added_at is none %}
-                            Termasuk kandidat terbaik A* dan dipertahankan Hill Climbing.
-                        {% else %}
+                        {% if item.added_at is not none %}
                             Dimasukkan Hill Climbing supaya daftar lebih beragam.
+                        {% elif result.climb.best_restart == 1 %}
+                            Termasuk 10 kandidat terbaik A* dan dipertahankan Hill Climbing.
+                        {% else %}
+                            Sudah ada di daftar awal acak (restart {{ result.climb.best_restart }}) dan dipertahankan Hill Climbing.
                         {% endif %}
                     </p>
                 </details>

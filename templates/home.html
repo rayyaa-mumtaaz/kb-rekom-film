@@ -1,6 +1,8 @@
 {% extends "layout.html" %}
 
 {% block content %}
+    <div class="home-layout">
+    <div class="home-main">
     <h1>Rekomendasi Film</h1>
     <p>
         Masukkan {{ required_count }}–{{ input_count }} film favorit. A* mencari kandidat di graf kemiripan film,
@@ -20,17 +22,84 @@
             <div class="field">
                 <label for="movie-{{ i }}">Film {{ i + 1 }}{% if i >= required_count %} (opsional){% endif %}</label>
                 <input type="text" id="movie-{{ i }}" name="movies" list="movie-titles" autocomplete="off"
-                       value="{{ old_titles[i] if i < old_titles|length else '' }}"
-                       {% if i < required_count %}required{% endif %}>
+                    value="{{ old_titles[i] if i < old_titles|length else '' }}"
+                    {% if i < required_count %}required{% endif %}>
             </div>
         {% endfor %}
 
-        <datalist id="movie-titles">
-            {% for title in titles %}
-                <option value="{{ title }}"></option>
-            {% endfor %}
-        </datalist>
+        <datalist id="movie-titles"></datalist>
+        <script id="movie-data" type="application/json">{{ titles | tojson }}</script>
 
         <button type="submit">Cari rekomendasi</button>
     </form>
+
+    <script>
+    (function () {
+        var MAX_SUGGESTIONS = 8; // jumlah saran maksimal
+        var MIN_CHARS = 1;       // saran muncul setelah mengetik sekian huruf
+
+        var titles = JSON.parse(document.getElementById("movie-data").textContent);
+        var list = document.getElementById("movie-titles");
+        var inputs = document.querySelectorAll('input[name="movies"]');
+
+        function suggest(input) {
+            var query = input.value.trim().toLowerCase();
+            list.innerHTML = "";
+            if (query.length < MIN_CHARS) return;
+
+            // Judul yang sudah diisi di kolom lain tidak disarankan lagi.
+            var taken = Array.prototype.map.call(inputs, function (el) { return el.value.trim(); });
+            var startsWith = [];
+            var contains = [];
+
+            titles.forEach(function (title) {
+                if (taken.indexOf(title) !== -1) return;
+                var position = title.toLowerCase().indexOf(query);
+                if (position === 0) startsWith.push(title);
+                else if (position > 0) contains.push(title);
+            });
+
+            startsWith.concat(contains).slice(0, MAX_SUGGESTIONS).forEach(function (title) {
+                var option = document.createElement("option");
+                option.value = title;
+                list.appendChild(option);
+            });
+        }
+
+        inputs.forEach(function (input) {
+            input.addEventListener("input", function () { suggest(input); });
+            input.addEventListener("focus", function () { suggest(input); });
+        });
+    })();
+    </script>
+
+        </div>
+
+    {% if suggestions %}
+    <aside class="suggestions">
+        <h2>Bingung mau isi apa?</h2>
+        <p class="muted">Hanya untuk inspirasi.</p>
+        {% for movie in suggestions %}
+            <article class="suggestion">
+                <div class="item-head">
+                    <span class="suggestion-title">{{ movie.title }}</span>
+                    <span class="year">({{ movie.year or '?' }})</span>
+                </div>
+                <div class="chips">
+                    {% for genre in movie.genres %}<span class="chip">{{ genre }}</span>{% endfor %}
+                </div>
+                <dl>
+                    <dt>Sutradara</dt>
+                    <dd>{{ movie.director or '-' }}</dd>
+                    <dt>Aktor utama</dt>
+                    <dd>{{ movie.cast | join(', ') or '-' }}</dd>
+                    <dt>Keyword</dt>
+                    <dd>{{ movie.keywords[:5] | join(', ') or '-' }}</dd>
+                </dl>
+                <p class="synopsis">{{ movie.overview | truncate(180) }}</p>
+            </article>
+        {% endfor %}
+    </aside>
+    {% endif %}
+    </div>
 {% endblock %}

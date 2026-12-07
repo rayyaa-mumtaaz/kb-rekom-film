@@ -1,5 +1,5 @@
 """Web lokal: hanya untuk input film dan menampilkan hasil. Jalankan: python app.py"""
-
+import random
 from pathlib import Path
 
 from flask import Flask, render_template, request
@@ -16,6 +16,7 @@ def create_app(database_path: Path | str = config.DATABASE_PATH) -> Flask:
     data = RecommendationService.load_data(connection)  # dimuat sekali saat start
     movies_by_title = {movie.title: movie for movie in data[0].values()}
     titles = sorted(movies_by_title)
+    suggestion_pool = [movie for movie in data[0].values() if movie.overview]  # hanya film yang punya sinopsis
 
     def render_home(errors: list[str] | None = None, old_titles: list[str] | None = None, status: int = 200):
         return (
@@ -26,6 +27,7 @@ def create_app(database_path: Path | str = config.DATABASE_PATH) -> Flask:
                 old_titles=old_titles or [],
                 input_count=config.SEEDS["max"],
                 required_count=config.SEEDS["min"],
+                suggestions=random.sample(suggestion_pool, min(5, len(suggestion_pool))),
             ),
             status,
         )
